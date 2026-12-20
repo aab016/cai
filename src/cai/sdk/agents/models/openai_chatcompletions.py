@@ -4559,6 +4559,18 @@ class OpenAIChatCompletionsModel(Model):
 
     def _get_client(self) -> AsyncOpenAI:
         if self._client is None:
+            # Boundless models authenticate with BOUNDLESS_API_KEY (falling back
+            # to OPENAI_API_KEY) and talk to the Boundless gateway base URL.
+            if self._is_boundless_model:
+                bl_key = boundless_api_key()
+                if not bl_key:
+                    raise UserError(
+                        "Missing API key for Boundless model. "
+                        "Set BOUNDLESS_API_KEY (or OPENAI_API_KEY) in your environment. "
+                        f"(CAI_MODEL={str(self.model)!r})"
+                    )
+                self._client = AsyncOpenAI(api_key=bl_key, base_url=boundless_api_base())
+                return self._client
             api_key = resolve_llm_openai_compatible_api_key(str(self.model))
             if not api_key:
                 _c = get_config()
