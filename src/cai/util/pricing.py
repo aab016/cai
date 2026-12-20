@@ -596,6 +596,17 @@ class CostTracker:
         model_name = get_model_name(model_name)
         _pricing_debug_log("GET_MODEL_PRICING: START", model_name=model_name, allow_async=allow_async)
 
+        # Boundless Inference models carry their price in the local catalog
+        # (pricings/pricing.json never has them). Resolve before anything else.
+        try:
+            from cai.util.boundless import boundless_pricing_per_token
+            _bl = boundless_pricing_per_token(model_name)
+            if _bl is not None:
+                self.model_pricing_cache[model_name] = _bl
+                return _bl
+        except Exception:
+            pass
+
         # Check cache first
         if model_name in self.model_pricing_cache:
             cached = self.model_pricing_cache[model_name]

@@ -39,6 +39,15 @@ def get_model_input_tokens(model):
 
         model_name = get_model_name(model)
 
+        # 0) Boundless Inference models: context window from the local catalog
+        try:
+            from cai.util.boundless import boundless_model_info
+            _bl = boundless_model_info(model_name)
+            if _bl is not None and _bl.context > 0:
+                return _bl.context
+        except Exception:
+            pass
+
         # 1) Prefer local custom pricing only in ./pricings/pricing.json
         custom_path = pathlib.Path("pricings") / "pricing.json"
         if custom_path.exists():

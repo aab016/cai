@@ -365,8 +365,18 @@ def get_predefined_model_categories() -> Dict[str, List[Dict[str, str]]]:
                     "Ollama Cloud - DeepSeek V3 671B model (no GPU required)"
                 )
             }
-        ]
+        ],
+        "Boundless": _boundless_category_models(),
     }
+
+
+def _boundless_category_models() -> List[Dict[str, str]]:
+    """Boundless Inference catalog as /model entries (empty on import failure)."""
+    try:
+        from cai.util.boundless import boundless_catalog_entries
+        return boundless_catalog_entries()
+    except Exception:
+        return []
 
 
 def get_all_predefined_models() -> List[Dict[str, Any]]:
@@ -384,7 +394,8 @@ def get_all_predefined_models() -> List[Dict[str, Any]]:
         "Anthropic Claude": "Anthropic",
         "OpenAI": "OpenAI",
         "DeepSeek": "DeepSeek",
-        "Ollama Cloud": "Ollama Cloud"
+        "Ollama Cloud": "Ollama Cloud",
+        "Boundless": "Boundless",
     }
 
     for category, models in model_categories.items():

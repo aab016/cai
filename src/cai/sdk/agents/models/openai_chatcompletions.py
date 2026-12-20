@@ -153,6 +153,12 @@ from cai.util.llm_api_base import (
     resolve_llm_openai_compatible_base,
     resolve_llm_openai_compatible_api_key,
 )
+from cai.util.boundless import (
+    is_boundless_model,
+    boundless_upstream_id,
+    boundless_api_base,
+    boundless_api_key,
+)
 from cai.errors import LLMEmptyAssistantError, LLMRateLimited, LLMTimeout
 from cai.util.gateway_rate_limiter import (
     COMPLETION_BUDGET_TOKENS,
@@ -371,6 +377,9 @@ class OpenAIChatCompletionsModel(Model):
         self._is_alias_model = (
             "alias" in _m and "alias1.5" not in _m
         ) or _m == "alias2-mini"
+        # Boundless Inference gateway models (boundless/ prefix) also bypass
+        # LiteLLM and go straight to the gateway with httpx.
+        self._is_boundless_model = is_boundless_model(model)
         self.empty_content_error_shown = False
 
         # Track interaction counter and token totals for cli display
@@ -3695,6 +3704,18 @@ class OpenAIChatCompletionsModel(Model):
                     file=sys.stderr,
                 )
 
+        # Boundless Inference gateway: point the request at the Boundless
+        # endpoint and strip the ``boundless/`` prefix from the model id so the
+        # gateway receives the upstream name (e.g. ``openai/gpt-6-luna``). The
+        # direct httpx path (selected below) reads api_base/api_key from kwargs.
+        if self._is_boundless_model:
+            kwargs["api_base"] = boundless_api_base()
+            kwargs["api_key"] = boundless_api_key()
+            kwargs["custom_llm_provider"] = "openai"
+            kwargs["model"] = boundless_upstream_id(str(kwargs.get("model") or self.model))
+            # ``store`` is an OpenAI-platform field the gateway rejects; drop it.
+            kwargs.pop("store", None)
+
         # Add retry logic for rate limits
         max_retries = 3
         retry_count = 0
@@ -3951,7 +3972,7 @@ class OpenAIChatCompletionsModel(Model):
         while retry_count < max_retries:
             try:
                 cfg = get_config()
-                if (self._is_alias_model or cfg.force_httpx) and not self.is_ollama:
+                if (self._is_alias_model or self._is_boundless_model or cfg.force_httpx) and not self.is_ollama:
                     # [N] Direct httpx — bypass LiteLLM for alias/forced models
                     return await self._direct_httpx_completion(
                         kwargs, model_settings, tool_choice, stream, parallel_tool_calls
